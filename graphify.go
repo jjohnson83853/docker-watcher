@@ -146,16 +146,16 @@ func (g *Graphify) create(state State, attempt map[string]any, now int64) {
 		g.log("error", "persist_failure", map[string]any{"not_persisted": true})
 		return
 	}
-	g.start(state, attempt)
+	g.start(state, attempt, now)
 }
 
-func (g *Graphify) start(state State, attempt map[string]any) {
+func (g *Graphify) start(state State, attempt map[string]any, now int64) {
 	if g.ctx.Err() != nil {
 		return
 	}
 	id, _ := attempt["exec_id"].(string)
 	if !dockerID.MatchString(id) {
-		g.log("error", "unresolved_exec", map[string]any{"reason": "invalid_saved_id"})
+		g.retireAttempt(state, attempt, id, now, map[string]any{"reason": "invalid_saved_id"})
 		return
 	}
 	if g.worker != nil && g.worker.IsAlive() {
@@ -200,12 +200,30 @@ func (g *Graphify) advance(state State, attempt map[string]any, now int64) {
 		return
 	}
 	if !dockerID.MatchString(id) {
-		g.log("error", "unresolved_exec", map[string]any{"reason": "invalid_saved_id"})
+		g.retireAttempt(state, attempt, id, now, map[string]any{"reason": "invalid_saved_id"})
 		return
 	}
 	inspection, err := g.client.ExecInspect(g.ctx, id)
 	if g.ctx.Err() != nil {
 		return
+	}
+	if err != nil && safeDockerStatus(err) == 404 {
+		_, containerErr := g.client.ContainerID(g.ctx)
+		if g.ctx.Err() != nil {
+			return
+		}
+		if containerErr != nil {
+			g.log("error", "unresolved_exec", map[string]any{"status": 404})
+			return
+		}
+		inspection, err = g.client.ExecInspect(g.ctx, id)
+		if g.ctx.Err() != nil {
+			return
+		}
+		if err != nil && safeDockerStatus(err) == 404 {
+			g.retireAttempt(state, attempt, id, now, map[string]any{"status": 404})
+			return
+		}
 	}
 	if err != nil {
 		status := safeDockerStatus(err)
@@ -257,7 +275,7 @@ func (g *Graphify) advance(state State, attempt map[string]any, now int64) {
 		}
 	}
 	if now >= startGate(state, attempt) && (g.worker == nil || !g.worker.IsAlive()) {
-		g.start(state, attempt)
+		g.start(state, attempt, now)
 	}
 }
 
@@ -317,6 +335,23 @@ func (g *Graphify) observedStartFailure(state State, attempt map[string]any, now
 	restoreState(state, candidate)
 	g.log("info", "retry_scheduled", map[string]any{"repos": safeRepos(repos), "retry_delay": retryDelayRemaining(state, repos, now)})
 }
+func (g *Graphify) retireAttempt(state State, attempt map[string]any, id string, now int64, detail map[string]any) {
+	repos := attemptSnapshot(attempt)
+	candidate := cloneStateValue(state)
+	setGraphAttempt(candidate, nil)
+	g.recordFailures(candidate, repos, now)
+	if !g.persist(candidate) {
+		g.log("error", "persist_failure", map[string]any{"not_persisted": true})
+		return
+	}
+	restoreState(state, candidate)
+	if g.worker != nil && g.workerExecID == id && g.worker.IsAlive() {
+		g.worker.Cancel()
+	}
+	detail["repos"] = safeRepos(repos)
+	detail["retry_delay"] = retryDelayRemaining(state, repos, now)
+	g.log("error", "exec_lost", detail)
+}
 
 func (g *Graphify) recordFailures(state State, repos []string, now int64) {
 	for _, repo := range repos {
@@ -346,7 +381,7 @@ func (g *Graphify) log(level, outcome string, fields map[string]any) {
 func validGraphifyOutcome(outcome string) bool {
 	switch outcome {
 	case "exec_create_error", "persist_failure", "retry_scheduled", "unresolved_exec",
-		"exec_running", "exec_inspect_error", "exec_start_unconfirmed", "exec_succeeded", "exec_failed":
+		"exec_running", "exec_inspect_error", "exec_start_unconfirmed", "exec_succeeded", "exec_failed", "exec_lost":
 		return true
 	default:
 		return false
