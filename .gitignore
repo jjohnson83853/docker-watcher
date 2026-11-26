@@ -7,6 +7,8 @@ htmlcov/
 
 .omc/
 .omp/
+.omo/
+.scratch/
 
 # Go coverage output
 coverage.out
