@@ -54,3 +54,7 @@ Implemented in `app.py` and `graphify_refresh.py`; `.env.template` and root `des
 - The user explicitly requires preserving `tcp://docker-lxc.localdomain:2375`; the proposed amendment bounds hostname resolution instead of replacing the configured endpoint.
 - The existing `.superpowers/sdd/GATE_OPEN` covers only the original refresh work. The dedicated amendment marker `.superpowers/sdd/graphify-refresh-observability/GATE_OPEN` is open for the approved implementation scope.
 - Implementation completed locally within the approved amendment scope. Full suite: 118 passed, 90.71% source-line coverage; standalone `test_app.py` passed; current local TCP smoke exercised spawned DNS, status-line and field-value validation, complete chunked trailers, and sanitized classification. No live Docker/container operation, image build/push, deployment, restart, or production Graphify update occurred; live acceptance still requires section 5 safeguards.
+
+## Backlog migration (2026-11-27)
+
+- Open live acceptance (§5) migrated to GitHub issue #8: https://github.com/jjohnson83853/docker-watcher/issues/8 (label `ops`, sanitized). Local specs retained as the historical record; GitHub issues are now the backlog for open work.

@@ -38,3 +38,7 @@ Status: **Critic-approved; all three user checkpoints confirmed; dedicated imple
 - Verification: full `pytest` suite passed (118 tests); full-suite source-line coverage **90.71%**. Standalone `test_app.py` passed under the project venv.
 - Current local TCP attached-stream smoke exercised spawned DNS resolution, strict HTTP/1.1 status parsing, complete chunked body/trailer validation, and the fixed `workspace_path_missing` result. The smoke output contained only that fixed class, not the raw payload.
 - No live Docker container experiment, Docker image build/push, deployment, restart, or production Graphify update was performed. Live acceptance safeguards in `.superpowers/sdd/graphify-refresh/tasks.md` remain required.
+
+## Backlog migration (2026-11-27)
+
+- Open live acceptance migrated to GitHub issue #9: https://github.com/jjohnson83853/docker-watcher/issues/9 (label `ops`, sanitized). Local specs retained as the historical record; GitHub issues are now the backlog for open work.
